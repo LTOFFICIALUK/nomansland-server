@@ -11,6 +11,7 @@ import {
 import { buildSwap, connection, feeAccount, FEE_BPS, initFeeWallet, ensureFeeAta, feeWallet } from './swap.js';
 import { startBuyback } from './buyback.js';
 import { budgetLeft } from './gecko.js';
+import { startRealtime, rtStatus } from './realtime.js';
 
 const app = express();
 app.use(cors());
@@ -23,7 +24,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
 
 app.get('/', (_req, res) => res.json({ ok: true, service: 'nomansland-server' }));
 app.get('/api/health', wrap(async (_req, res) => {
-  res.json({ ok: true, fields: fields.size, budget: budgetLeft(), main: MAIN_MINT || null, feeWallet: feeWallet()?.publicKey.toBase58() || null, feeLive: !!(await feeAccount().catch(() => null)), feeBps: FEE_BPS });
+  res.json({ ok: true, fields: fields.size, budget: budgetLeft(), main: MAIN_MINT || null, feeWallet: feeWallet()?.publicKey.toBase58() || null, realtime: rtStatus(), feeLive: !!(await feeAccount().catch(() => null)), feeBps: FEE_BPS });
 }));
 
 app.get('/api/home', wrap(async (_req, res) => {
@@ -142,5 +143,6 @@ feeTick(); setInterval(feeTick, 5 * 60_000);
 server.listen(port, () => console.log('[nomansland] listening on', port, 'main', MAIN_MINT || '(pending)'));
 startTrending();
 startScheduler();
+startRealtime();
 if (MAIN_MINT) ensureField(MAIN_MINT, 'main').catch((e) => console.warn('[main]', e.message));
 startBuyback((strike) => broadcast(MAIN_MINT, { type: 'airstrike', mint: MAIN_MINT, strike }));

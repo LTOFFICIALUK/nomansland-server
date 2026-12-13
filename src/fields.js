@@ -116,18 +116,24 @@ async function poll(f) {
   }
   const j = await gecko(`/networks/solana/pools/${f.pool}/trades?token=${f.mint}`);
   f.lastPoll = Date.now();
-  const batch = (j.data || []).map((t) => mapTrade(t, f.mint)).filter((t) => t.ts && !f.seen.has(t.id));
+  const batch = (j.data || []).map((t) => mapTrade(t, f.mint));
+  // once the live feed runs, Gecko only fills gaps: anything it reports was already seen by signature
+  await ingestTrades(f, f.rt && f.backfilled ? batch.filter((t) => t.ts < Date.now() - 90_000) : batch);
+  f.backfilled = true;
+}
+
+export async function ingestTrades(f, list) {
+  const batch = list.filter((t) => t.ts && !f.seen.has(t.sig));
   batch.sort((a, b) => a.ts - b.ts);
   const fresh = [];
   for (const t of batch) {
-    f.seen.add(t.id);
+    f.seen.add(t.sig);
     if (t.priceUsd) {
       if (!f.anchor) { f.anchor = t.priceUsd; f.roundStarted = t.ts; }
       f.price = t.priceUsd;
     }
     t.unit = unitFor(t.usd);
     if (t.ts > f.lastTs) {
-      // only rounds after the last persisted trade can be won, so restarts never double count
       const fr = frontOf(f);
       if (fr >= 1 || fr <= -1) {
         const winner = fr >= 1 ? 'bull' : 'bear';
@@ -138,7 +144,6 @@ async function poll(f) {
       }
       f.lastTs = t.ts;
     } else if (f.anchor && t.priceUsd) {
-      // historical trade on reload: keep anchor in band without awarding wins
       const fr = frontOf(f);
       if (fr >= 1 || fr <= -1) { f.anchor = f.price; f.roundStarted = t.ts; }
     }
@@ -151,17 +156,19 @@ async function poll(f) {
       if (strikes.length > 60) strikes.length = 60;
     }
   }
-  if (f.seen.size > 4000) f.seen = new Set(f.trades.map((t) => t.id));
+  if (f.seen.size > 6000) f.seen = new Set(f.trades.map((t) => t.sig));
   if (f.trades.length > KEEP_TRADES) f.trades.splice(0, f.trades.length - KEEP_TRADES);
+  f.lastPoll = f.lastPoll || Date.now();
   if (fresh.length) {
     saveField(f).catch((e) => console.error('[db] save', e.message));
     emit({ type: 'trades', mint: f.mint, trades: fresh, state: snapshot(f, false) });
-  } else {
+  } else if (!f.rt) {
     emit({ type: 'state', mint: f.mint, state: snapshot(f, false) });
   }
 }
 
 function dueIn(f) {
+  if (f.rt && f.backfilled) return 120_000;
   if (f.mint === MAIN_MINT) return 6_000;
   if (f.viewers > 0) return 9_000;
   if (f.trend) return 24_000;

@@ -74,7 +74,8 @@ function parseTrade(t, sig, f) {
   let priceUsd = quoteUsd ? quoteUsd / Math.abs(dTok) : null;
   const ref = f.price || f.meta?.priceUsd;
   // routed or bundled txs can distort the implied price; keep the trade but not that price
-  if (priceUsd && ref && (priceUsd / ref > 1.5 || priceUsd / ref < 0.66)) priceUsd = null;
+  // small trades carry fees, tips and account rent in the SOL delta, so only sizeable ones set the price
+  if (priceUsd && (quoteUsd < 40 || (ref && (priceUsd / ref > 1.2 || priceUsd / ref < 0.83)))) priceUsd = null;
   const usd = quoteUsd ?? (ref ? Math.abs(dTok) * ref : 0);
   return {
     id: sig, sig, ts: (t.blockTime ? t.blockTime * 1000 : Date.now()), side: dTok > 0 ? 'buy' : 'sell',

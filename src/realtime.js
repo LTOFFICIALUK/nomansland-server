@@ -4,7 +4,8 @@ import WebSocket from 'ws';
 import { fields, ingestTrades, unitFor, MAIN_MINT } from './fields.js';
 
 const KEY = process.env.HELIUS_API_KEY || '';
-const HTTP = process.env.RPC_URL || (KEY ? `https://mainnet.helius-rpc.com/?api-key=${KEY}` : '');
+// the stream uses the standard endpoint so user trades keep RPC_URL to themselves
+const HTTP = KEY ? `https://mainnet.helius-rpc.com/?api-key=${KEY}` : (process.env.RPC_URL || '');
 const WSS = process.env.RPC_WS || (KEY ? `wss://mainnet.helius-rpc.com/?api-key=${KEY}` : '');
 const SOL = 'So11111111111111111111111111111111111111112';
 const STABLES = new Set(['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']); // USDC, USDT
@@ -17,8 +18,8 @@ const SWAP_PROGRAMS = [
   'Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB', 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc',
   'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN',
 ];
-const MAX_FETCH_PER_SEC = Number(process.env.RT_MAX_FETCH || 6); // per coin
-const MAX_LIVE = Number(process.env.RT_MAX_FIELDS || 8);
+const MAX_FETCH_PER_SEC = Number(process.env.RT_MAX_FETCH || 4); // per coin
+const MAX_LIVE = Number(process.env.RT_MAX_FIELDS || 6);
 
 let ws = null, nextId = 10, solUsd = null;
 const subs = new Map(); // mint -> subscription id
@@ -50,8 +51,8 @@ function allow(mint) {
 }
 
 async function fetchTx(sig) {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((r) => setTimeout(r, i === 0 ? 700 : 1200));
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 1500 : 2000));
     const t = await rpc('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null);
     if (t) return t;
   }

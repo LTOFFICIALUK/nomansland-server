@@ -1,5 +1,6 @@
 // Real-time trades from a Helius websocket. Each watched coin gets a logsSubscribe on its mint;
 // swap transactions are fetched and turned into trades from the signer's balance changes.
+import WebSocket from 'ws';
 import { fields, ingestTrades, unitFor, MAIN_MINT } from './fields.js';
 
 const KEY = process.env.HELIUS_API_KEY || '';

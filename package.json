@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "main": "src/index.js",
-  "engines": { "node": ">=20" },
+  "engines": { "node": "22.x" },
   "scripts": { "start": "node src/index.js" },
   "dependencies": {
     "@solana/spl-token": "^0.4.9",

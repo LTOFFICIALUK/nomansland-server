@@ -1,5 +1,6 @@
 import { gecko, mapPool, mapTrade, cleanImage, budgetLeft } from './gecko.js';
 import { loadField, saveField, isDeployment } from './db.js';
+import { kolOf, kolTradesFor } from './kols.js';
 
 export const BAND = Number(process.env.ROUND_BAND || 0.08); // each round spans +/- 8% around its anchor price
 const FORCE_WINDOW_MS = 15 * 60_000;
@@ -77,6 +78,7 @@ export function snapshot(f, withTrades = true) {
     ready: f.lastPoll > 0,
     trades: withTrades ? f.trades.slice(-120) : undefined,
     lastWin: f.lastWin,
+    generals: [...(f.generals || new Map()).values()].sort((a, b) => b.usd - a.usd).slice(0, 24),
   };
 }
 
@@ -86,7 +88,7 @@ export async function ensureField(mint, reason = 'view') {
   f = {
     mint, meta: null, pool: null, price: null, anchor: null, roundStarted: null,
     bullWins: 0, bearWins: 0, lastTs: 0, trades: [], seen: new Set(),
-    viewers: 0, lastView: Date.now(), lastPoll: 0, trend: reason === 'trend', lastWin: null, loading: null,
+    viewers: 0, lastView: Date.now(), lastPoll: 0, trend: reason === 'trend', lastWin: null, loading: null, generals: new Map(),
   };
   fields.set(mint, f);
   f.loading = (async () => {
@@ -101,6 +103,9 @@ export async function ensureField(mint, reason = 'view') {
     if (!f.price && f.meta.priceUsd) f.price = f.meta.priceUsd;
   })().catch((e) => { f.error = String(e.message || e); });
   await f.loading;
+  // generals who fought here before anyone opened this field
+  const past = kolTradesFor(mint);
+  if (past.length) await ingestTrades(f, past).catch(() => {});
   return f;
 }
 
@@ -132,7 +137,9 @@ export async function ingestTrades(f, list) {
       if (!f.anchor) { f.anchor = t.priceUsd; f.roundStarted = t.ts; }
       f.price = t.priceUsd;
     }
-    t.unit = unitFor(t.usd);
+    const kol = t.kol || kolOf(t.wallet);
+    if (kol) { t.kol = { name: kol.name, x: kol.x }; t.general = true; }
+    t.unit = t.general ? unitFor(Math.max(t.usd, 250)) : unitFor(t.usd);
     if (t.ts > f.lastTs) {
       const fr = frontOf(f);
       if (fr >= 1 || fr <= -1) {
@@ -141,11 +148,17 @@ export async function ingestTrades(f, list) {
         f.lastWin = { side: winner, ts: t.ts, from: f.anchor, to: f.price, round: f.bullWins + f.bearWins };
         t.victory = f.lastWin;
         f.anchor = f.price; f.roundStarted = t.ts;
+        f.generals = new Map();
       }
       f.lastTs = t.ts;
     } else if (f.anchor && t.priceUsd) {
       const fr = frontOf(f);
       if (fr >= 1 || fr <= -1) { f.anchor = f.price; f.roundStarted = t.ts; }
+    }
+    if (t.kol) {
+      const g = f.generals.get(t.wallet) || { wallet: t.wallet, name: t.kol.name, x: t.kol.x, usd: 0, buys: 0, sells: 0 };
+      g.usd += t.usd; g.side = t.side === 'buy' ? 'bull' : 'bear'; g.ts = t.ts; if (t.side === 'buy') g.buys++; else g.sells++;
+      f.generals.set(t.wallet, g);
     }
     if (await isDeployment(t.sig).catch(() => false)) t.deployed = true;
     f.trades.push(t);

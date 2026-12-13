@@ -12,6 +12,7 @@ import { buildSwap, connection, feeAccount, FEE_BPS, initFeeWallet, ensureFeeAta
 import { startBuyback } from './buyback.js';
 import { budgetLeft } from './gecko.js';
 import { startRealtime, rtStatus } from './realtime.js';
+import { startKols, kolBoard, kolCount, recentKolTrades } from './kols.js';
 
 const app = express();
 app.use(cors());
@@ -24,7 +25,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
 
 app.get('/', (_req, res) => res.json({ ok: true, service: 'nomansland-server' }));
 app.get('/api/health', wrap(async (_req, res) => {
-  res.json({ ok: true, fields: fields.size, budget: budgetLeft(), main: MAIN_MINT || null, feeWallet: feeWallet()?.publicKey.toBase58() || null, realtime: rtStatus(), feeLive: !!(await feeAccount().catch(() => null)), feeBps: FEE_BPS });
+  res.json({ ok: true, fields: fields.size, budget: budgetLeft(), main: MAIN_MINT || null, feeWallet: feeWallet()?.publicKey.toBase58() || null, realtime: rtStatus(), kols: kolCount(), feeLive: !!(await feeAccount().catch(() => null)), feeBps: FEE_BPS });
 }));
 
 app.get('/api/home', wrap(async (_req, res) => {
@@ -38,6 +39,9 @@ app.get('/api/home', wrap(async (_req, res) => {
     trending: trendingView(),
     strikes: strikes.slice(0, 24),
     closest: closestFights(),
+    kolBoard: kolBoard(),
+    kolTrades: recentKolTrades(20),
+    kolCount: kolCount(),
     airstrikes: { totals: await airstrikeTotals().catch(() => ({ count: 0, sol: 0 })), recent: await recentAirstrikes(10).catch(() => []) },
   });
 }));
@@ -144,5 +148,6 @@ server.listen(port, () => console.log('[nomansland] listening on', port, 'main',
 startTrending();
 startScheduler();
 startRealtime();
+startKols((ev) => broadcast('*', ev)).catch((e) => console.error('[kols]', e.message));
 if (MAIN_MINT) ensureField(MAIN_MINT, 'main').catch((e) => console.warn('[main]', e.message));
 startBuyback((strike) => broadcast(MAIN_MINT, { type: 'airstrike', mint: MAIN_MINT, strike }));

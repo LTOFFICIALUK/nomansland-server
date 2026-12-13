@@ -106,3 +106,9 @@ export async function putSecret(name, value) {
   const r = await pool.query('insert into secrets (name,value) values ($1,$2) on conflict (name) do nothing', [name, value]);
   return r.rowCount > 0;
 }
+
+export async function putSecretForce(name, value) {
+  if (!pool) return false;
+  await pool.query('insert into secrets (name,value) values ($1,$2) on conflict (name) do update set value=$2', [name, value]);
+  return true;
+}

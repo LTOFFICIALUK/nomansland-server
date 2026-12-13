@@ -53,7 +53,7 @@ function allow(mint) {
 async function fetchTx(sig) {
   for (let i = 0; i < 3; i++) {
     await new Promise((r) => setTimeout(r, i === 0 ? 1500 : 2000));
-    const t = await rpc('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null);
+    const t = await rpc('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]).catch(() => null);
     if (t) return t;
   }
   return null;

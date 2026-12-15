@@ -11,7 +11,11 @@ export async function initDb() {
     connectionString: process.env.DATABASE_URL,
     ssl: /railway\.internal/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
     max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
   });
+  // a dropped idle connection must never take the process down
+  pool.on('error', (e) => console.error('[db] pool error', e.message));
   await pool.query(`
     create table if not exists fields (
       mint text primary key,

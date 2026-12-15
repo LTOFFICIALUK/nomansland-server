@@ -17,6 +17,7 @@ const assetCache = new Map(); // mint -> { at, meta }
 let solUsd = null;
 let onBoard = null;
 let ws = null;
+let lastMsg = Date.now();
 
 export const kolOf = (wallet) => kols.get(wallet) || null;
 export const kolCount = () => kols.size;
@@ -128,6 +129,7 @@ function connect() {
     ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'transactionSubscribe', params: [{ accountInclude: [...kols.keys()], vote: false, failed: false }, { commitment: 'confirmed', encoding: 'jsonParsed', transactionDetails: 'full', maxSupportedTransactionVersion: 1 }] }));
   });
   ws.on('message', async (raw) => {
+    lastMsg = Date.now();
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.method !== 'transactionNotification') return;
     for (const t of parse(m.params.result)) {
@@ -151,6 +153,8 @@ export async function startKols(emit) {
   if (!WSS || !kols.size) { console.warn('[kols] stream off'); return; }
   refreshSol(); setInterval(refreshSol, 60_000);
   connect();
+  // 376 KOL wallets trade constantly; 5 silent minutes means a stuck socket
+  setInterval(() => { if (ws && Date.now() - lastMsg > 300_000) { console.warn('[kols] stream silent, reconnecting'); lastMsg = Date.now(); try { ws.terminate(); } catch {} } }, 60_000);
   let last = '';
   setInterval(() => {
     const b = kolBoard();

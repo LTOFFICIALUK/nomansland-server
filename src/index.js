@@ -14,6 +14,9 @@ import { budgetLeft } from './gecko.js';
 import { startRealtime, rtStatus } from './realtime.js';
 import { startKols, kolBoard, kolCount, recentKolTrades } from './kols.js';
 
+process.on('unhandledRejection', (e) => console.error('[proc] unhandled rejection', e?.message || e));
+process.on('uncaughtException', (e) => console.error('[proc] uncaught exception', e?.stack || e));
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '32kb' }));
@@ -94,6 +97,7 @@ app.post('/api/deployed', wrap(async (req, res) => {
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
+wss.on('error', (e) => console.error('[ws] server error', e.message));
 const subs = new Map(); // ws -> Set(mint | '*')
 
 function broadcast(mint, msg) {
@@ -102,6 +106,7 @@ function broadcast(mint, msg) {
 }
 
 wss.on('connection', (ws) => {
+  ws.on('error', () => {});
   subs.set(ws, new Set());
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });

@@ -21,7 +21,7 @@ const SWAP_PROGRAMS = [
 const MAX_FETCH_PER_SEC = Number(process.env.RT_MAX_FETCH || 4); // per coin
 const MAX_LIVE = Number(process.env.RT_MAX_FIELDS || 6);
 
-let ws = null, nextId = 10, solUsd = null;
+let ws = null, nextId = 10, solUsd = null, lastMsg = Date.now();
 const subs = new Map(); // mint -> subscription id
 const pendingSub = new Map(); // request id -> mint
 const budget = new Map(); // mint -> { sec, n }
@@ -117,6 +117,7 @@ function connect() {
     sync();
   };
   ws.onmessage = (e) => {
+    lastMsg = Date.now();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.id && pendingSub.has(m.id)) {
       const mint = pendingSub.get(m.id); pendingSub.delete(m.id);
@@ -163,6 +164,10 @@ export function startRealtime() {
   connect();
   setInterval(sync, 3000);
   setInterval(() => { if (ws?.readyState === 1) ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getHealth' })); }, 30_000);
+  // busy coins send messages every few seconds; 3 silent minutes with live subs means a stuck socket
+  setInterval(() => {
+    if (ws && subs.size && Date.now() - lastMsg > 180_000) { console.warn('[rt] stream silent, reconnecting'); lastMsg = Date.now(); try { ws.terminate(); } catch {} }
+  }, 60_000);
 }
 
 export function rtStatus() { return { enabled: rtEnabled(), connected: ws?.readyState === 1, live: [...subs.keys()], solUsd }; }

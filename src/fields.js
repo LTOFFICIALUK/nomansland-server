@@ -173,7 +173,8 @@ export async function ingestTrades(f, list) {
   if (f.trades.length > KEEP_TRADES) f.trades.splice(0, f.trades.length - KEEP_TRADES);
   f.lastPoll = f.lastPoll || Date.now();
   if (fresh.length) {
-    saveField(f).catch((e) => console.error('[db] save', e.message));
+    // batched: at most one write per field every 15s, never one per trade
+    if (!f.saveTimer) f.saveTimer = setTimeout(() => { f.saveTimer = null; saveField(f).catch((e) => console.error('[db] save', e.message)); }, 15_000);
     emit({ type: 'trades', mint: f.mint, trades: fresh, state: snapshot(f, false) });
   } else if (!f.rt) {
     emit({ type: 'state', mint: f.mint, state: snapshot(f, false) });

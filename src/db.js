@@ -10,7 +10,7 @@ export async function initDb() {
   pool = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: /railway\.internal/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
-    max: 5,
+    max: 8,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   });
@@ -65,7 +65,15 @@ export async function saveField(f) {
   );
 }
 
+const deployedSigs = new Set();
+export async function loadDeployments() {
+  if (!pool) return;
+  const r = await pool.query("select signature from deployments where created_at > now() - interval '3 days'");
+  for (const row of r.rows) deployedSigs.add(row.signature);
+}
+
 export async function recordDeployment(d) {
+  deployedSigs.add(d.signature);
   if (!pool) return;
   await pool.query(
     'insert into deployments (signature,mint,wallet,side) values ($1,$2,$3,$4) on conflict do nothing',
@@ -74,9 +82,7 @@ export async function recordDeployment(d) {
 }
 
 export async function isDeployment(sig) {
-  if (!pool) return false;
-  const r = await pool.query('select 1 from deployments where signature=$1', [sig]);
-  return r.rowCount > 0;
+  return deployedSigs.has(sig);
 }
 
 export async function recordAirstrike(a) {
@@ -87,7 +93,13 @@ export async function recordAirstrike(a) {
   );
 }
 
+let aCache = { at: 0, totals: null, recent: null };
 export async function airstrikeTotals() {
+  if (Date.now() - aCache.at < 60_000 && aCache.totals) return aCache.totals;
+  aCache.totals = await airstrikeTotalsRaw(); aCache.at = Date.now();
+  return aCache.totals;
+}
+async function airstrikeTotalsRaw() {
   if (!pool) return { count: 0, sol: 0 };
   const r = await pool.query('select count(*)::int as count, coalesce(sum(sol),0)::float as sol from airstrikes');
   return r.rows[0];
@@ -95,6 +107,11 @@ export async function airstrikeTotals() {
 
 export async function recentAirstrikes(limit = 20) {
   if (!pool) return [];
+  if (Date.now() - aCache.at < 60_000 && aCache.recent) return aCache.recent.slice(0, limit);
+  aCache.recent = await recentAirstrikesRaw(20);
+  return aCache.recent.slice(0, limit);
+}
+async function recentAirstrikesRaw(limit) {
   const r = await pool.query('select * from airstrikes order by created_at desc limit $1', [limit]);
   return r.rows;
 }

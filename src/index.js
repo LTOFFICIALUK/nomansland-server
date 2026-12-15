@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
 import { PublicKey } from '@solana/web3.js';
-import { initDb, recordDeployment, airstrikeTotals, recentAirstrikes } from './db.js';
+import { initDb, recordDeployment, airstrikeTotals, recentAirstrikes, loadDeployments } from './db.js';
 import {
   fields, strikes, ensureField, snapshot, isMint, onEvent, startScheduler, startTrending,
   trendingView, closestFights, MAIN_MINT, resolveMeta,
@@ -146,6 +146,7 @@ onEvent((ev) => {
 
 const port = Number(process.env.PORT || 8080);
 await initDb().catch((e) => console.error('[db] init failed', e.message));
+await loadDeployments().catch((e) => console.error('[db] deployments', e.message));
 await initFeeWallet().catch((e) => console.error('[fee]', e.message));
 const feeTick = () => ensureFeeAta().catch((e) => console.warn('[fee] ata', e.message));
 feeTick(); setInterval(feeTick, 5 * 60_000);
